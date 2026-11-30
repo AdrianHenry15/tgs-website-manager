@@ -6,17 +6,19 @@ import { supabase } from "@/lib/supabase"
 import { AuthScreen } from "./auth-screen"
 import { secondaryButtonClass } from "./styles"
 import { Requests } from "./requests/requests"
-import { AccountSettings } from "./account-settings"
 import { Brand } from "./auth-ui"
-import { RemoveWebsiteAccess } from "./remove-website-access"
-import { WebsiteBilling } from "./website-billing"
 import { Maintenance } from "./maintenance/maintenance"
 import { Releases } from "./releases/releases"
+import { Recaps } from "./recaps/recaps"
+import { Dashboard } from "./dashboard/dashboard"
+import { AccountPanel } from "./account-panel"
 
 const workspaceSections = [
+  { id: "overview", label: "Overview" },
   { id: "requests", label: "Requests" },
   { id: "maintenance", label: "Maintenance" },
   { id: "releases", label: "Website updates" },
+  { id: "recaps", label: "Monthly recaps" },
 ] as const
 
 type WorkspaceView = (typeof workspaceSections)[number]["id"]
@@ -75,7 +77,20 @@ export function Portal() {
 
 function Workspace({ user }: { user: Session["user"] }) {
   const [accountOpen, setAccountOpen] = useState(false)
-  const [activeView, setActiveView] = useState<WorkspaceView>("requests")
+  const [activeView, setActiveView] = useState<WorkspaceView>(() => {
+    if (typeof window === "undefined") return "overview"
+
+    const params = new URLSearchParams(window.location.search)
+
+    if (params.has("recapId")) return "recaps"
+    if (params.has("releaseId")) return "releases"
+
+    if (params.has("requestId") || params.has("request")) {
+      return "requests"
+    }
+
+    return "overview"
+  })
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState("")
 
@@ -100,6 +115,13 @@ function Workspace({ user }: { user: Session["user"] }) {
     <div className="mx-auto w-full max-w-7xl px-5 py-8 sm:py-12">
       <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
         <Brand />
+
+        <div className="min-w-0 sm:ml-auto">
+          <p className="text-xs text-muted">Signed in as</p>
+          <p className="max-w-72 truncate text-sm font-medium text-foreground">
+            {user.email ?? "Email unavailable"}
+          </p>
+        </div>
 
         <div className="flex flex-wrap gap-2">
           <button
@@ -127,13 +149,7 @@ function Workspace({ user }: { user: Session["user"] }) {
         </p>
       )}
 
-      {accountOpen && (
-        <div id="workspace-account" className="mb-6 space-y-4">
-          <AccountSettings email={user.email ?? ""} />
-          <WebsiteBilling />
-          <RemoveWebsiteAccess />
-        </div>
-      )}
+      {accountOpen && <AccountPanel email={user.email ?? ""} />}
 
       <nav
         aria-label="Workspace sections"
@@ -159,6 +175,12 @@ function Workspace({ user }: { user: Session["user"] }) {
       {activeView === "maintenance" && <Maintenance />}
 
       {activeView === "releases" && <Releases />}
+
+      {activeView === "recaps" && <Recaps />}
+
+      {activeView === "overview" && (
+        <Dashboard onNewRequest={() => setActiveView("requests")} />
+      )}
     </div>
   )
 }
