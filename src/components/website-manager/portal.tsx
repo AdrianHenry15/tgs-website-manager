@@ -79,6 +79,10 @@ export function Portal() {
 
 function Workspace({ user }: { user: Session["user"] }) {
   const [accountOpen, setAccountOpen] = useState(false)
+  const [walkthroughRunning, setWalkthroughRunning] = useState(false)
+  const [helpContainer, setHelpContainer] = useState<HTMLDivElement | null>(
+    null,
+  )
   const [activeView, setActiveView] = useState<WorkspaceView>(() => {
     if (typeof window === "undefined") return "overview"
 
@@ -124,8 +128,10 @@ function Workspace({ user }: { user: Session["user"] }) {
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-5 pt-8 pb-96 sm:pt-12">
-      {" "}
+    <div
+      className={`mx-auto w-full max-w-7xl px-5 pt-8 sm:pt-12 ${
+        walkthroughRunning ? "pb-96" : "pb-8 sm:pb-12"
+      }`}>
       <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
         <Brand />
 
@@ -136,7 +142,9 @@ function Workspace({ user }: { user: Session["user"] }) {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div ref={setHelpContainer} />
+
           <button
             type="button"
             data-wm-tour="account-button"
@@ -160,7 +168,9 @@ function Workspace({ user }: { user: Session["user"] }) {
         userId={user.id}
         activeView={activeView}
         accountOpen={accountOpen}
+        helpContainer={helpContainer}
         onNavigate={navigateWalkthrough}
+        onRunningChange={setWalkthroughRunning}
       />
       {signOutError && (
         <p role="alert" className="mb-4 text-red-300">
@@ -180,7 +190,10 @@ function Workspace({ user }: { user: Session["user"] }) {
             key={id}
             type="button"
             aria-current={activeView === id ? "page" : undefined}
-            onClick={() => setActiveView(id)}
+            onClick={() => {
+              setAccountOpen(false)
+              setActiveView(id)
+            }}
             className={`${secondaryButtonClass} ${
               activeView === id
                 ? "border-primary bg-primary/10 text-primary"
