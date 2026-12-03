@@ -115,14 +115,30 @@ export function useDashboard(websiteId: string) {
           recapQuery.abortSignal(controller.signal).maybeSingle(),
         ])
 
-        if (
-          websiteResult.error ||
-          openResult.error ||
-          waitingCountResult.error ||
-          waitingResult.error ||
-          releaseResult.error ||
-          recapResult.error
-        ) {
+        if (!active) return
+
+        const failures = [
+          { query: "websites", error: websiteResult.error },
+          { query: "open requests", error: openResult.error },
+          { query: "waiting count", error: waitingCountResult.error },
+          { query: "waiting requests", error: waitingResult.error },
+          { query: "latest release", error: releaseResult.error },
+          { query: "latest recap", error: recapResult.error },
+        ].filter(({ error }) => error !== null)
+
+        if (failures.length > 0) {
+          for (const { query, error } of failures) {
+            console.error(
+              `Dashboard query failed: ${JSON.stringify({
+                query,
+                code: error?.code,
+                message: error?.message,
+                details: error?.details,
+                hint: error?.hint,
+              })}`,
+            )
+          }
+
           throw new Error("Could not load the dashboard.")
         }
 

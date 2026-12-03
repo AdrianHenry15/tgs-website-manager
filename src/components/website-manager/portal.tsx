@@ -12,6 +12,8 @@ import { Releases } from "./releases/releases"
 import { Recaps } from "./recaps/recaps"
 import { Dashboard } from "./dashboard/dashboard"
 import { AccountPanel } from "./account-panel"
+import { WorkspaceWalkthrough } from "./walkthrough/workspace-walkthrough"
+import type { WalkthroughDestination } from "./walkthrough/steps"
 
 const workspaceSections = [
   { id: "overview", label: "Overview" },
@@ -94,6 +96,16 @@ function Workspace({ user }: { user: Session["user"] }) {
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState("")
 
+  function navigateWalkthrough(destination: WalkthroughDestination) {
+    if (destination === "account") {
+      setAccountOpen(true)
+      return
+    }
+
+    setAccountOpen(false)
+    setActiveView(destination)
+  }
+
   async function signOut() {
     setSignOutError("")
     setSigningOut(true)
@@ -112,7 +124,8 @@ function Workspace({ user }: { user: Session["user"] }) {
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-5 py-8 sm:py-12">
+    <div className="mx-auto w-full max-w-7xl px-5 pt-8 pb-96 sm:pt-12">
+      {" "}
       <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
         <Brand />
 
@@ -126,6 +139,7 @@ function Workspace({ user }: { user: Session["user"] }) {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
+            data-wm-tour="account-button"
             aria-expanded={accountOpen}
             aria-controls="workspace-account"
             onClick={() => setAccountOpen((open) => !open)}
@@ -142,15 +156,22 @@ function Workspace({ user }: { user: Session["user"] }) {
           </button>
         </div>
       </header>
-
+      <WorkspaceWalkthrough
+        userId={user.id}
+        activeView={activeView}
+        accountOpen={accountOpen}
+        onNavigate={navigateWalkthrough}
+      />
       {signOutError && (
         <p role="alert" className="mb-4 text-red-300">
           {signOutError}
         </p>
       )}
-
-      {accountOpen && <AccountPanel email={user.email ?? ""} />}
-
+      {accountOpen && (
+        <div id="workspace-account" data-wm-tour="workspace-account">
+          <AccountPanel email={user.email ?? ""} />
+        </div>
+      )}
       <nav
         aria-label="Workspace sections"
         className="mb-6 flex flex-wrap gap-2">
@@ -169,18 +190,19 @@ function Workspace({ user }: { user: Session["user"] }) {
           </button>
         ))}
       </nav>
+      <div data-wm-tour="workspace-content">
+        {activeView === "requests" && <Requests viewerId={user.id} />}
 
-      {activeView === "requests" && <Requests viewerId={user.id} />}
+        {activeView === "maintenance" && <Maintenance />}
 
-      {activeView === "maintenance" && <Maintenance />}
+        {activeView === "releases" && <Releases />}
 
-      {activeView === "releases" && <Releases />}
+        {activeView === "recaps" && <Recaps />}
 
-      {activeView === "recaps" && <Recaps />}
-
-      {activeView === "overview" && (
-        <Dashboard onNewRequest={() => setActiveView("requests")} />
-      )}
+        {activeView === "overview" && (
+          <Dashboard onNewRequest={() => setActiveView("requests")} />
+        )}
+      </div>
     </div>
   )
 }
