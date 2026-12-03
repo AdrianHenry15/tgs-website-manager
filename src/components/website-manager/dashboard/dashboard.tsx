@@ -95,6 +95,7 @@ export function Dashboard({ onNewRequest }: Props) {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              data-wm-tour="new-request-button"
               onClick={onNewRequest}
               className={secondaryButtonClass}>
               New request
@@ -145,7 +146,9 @@ export function Dashboard({ onNewRequest }: Props) {
         </p>
       </section>
 
-      <section className={`${panelClass} space-y-4`}>
+      <section
+        data-wm-tour="client-input"
+        className={`${panelClass} space-y-4`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="font-semibold">Needs client input</h3>
 
@@ -194,7 +197,9 @@ export function Dashboard({ onNewRequest }: Props) {
       </section>
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        <section className={`${panelClass} space-y-4`}>
+        <section
+          data-wm-tour="latest-update"
+          className={`${panelClass} space-y-4`}>
           <h3 className="font-semibold">Latest live update</h3>
 
           {data.release ? (
@@ -233,7 +238,9 @@ export function Dashboard({ onNewRequest }: Props) {
           )}
         </section>
 
-        <section className={`${panelClass} space-y-4`}>
+        <section
+          data-wm-tour="latest-recap"
+          className={`${panelClass} space-y-4`}>
           <h3 className="font-semibold">Latest monthly recap</h3>
 
           {data.recap ? (

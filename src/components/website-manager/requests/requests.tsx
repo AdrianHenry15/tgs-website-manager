@@ -523,6 +523,7 @@ export function Requests({ viewerId }: { viewerId: string }) {
       </div>
 
       <section
+        data-wm-tour="request-intake"
         aria-labelledby="new-request-heading"
         className={`${panelClass} min-w-0 lg:col-start-2 lg:row-start-2`}>
         <h2
@@ -532,7 +533,10 @@ export function Requests({ viewerId }: { viewerId: string }) {
         </h2>
 
         {websites.length > 0 ? (
-          <form onSubmit={submitRequest} className="mt-5">
+          <form
+            data-wm-tour="request-form"
+            onSubmit={submitRequest}
+            className="mt-5">
             <fieldset disabled={saving} className="grid min-w-0 gap-4">
               <label className={labelClass}>
                 Website
@@ -752,6 +756,7 @@ function RequestCard({
 
   return (
     <li
+      data-wm-tour={request.deleted_at === null ? "request-card" : undefined}
       ref={cardRef}
       id={`request-${request.id}`}
       tabIndex={-1}
@@ -791,7 +796,11 @@ function RequestCard({
         )}
       </div>
 
-      <details className="min-w-0 rounded-lg border border-border p-3 text-sm">
+      <details
+        data-wm-tour={
+          request.deleted_at === null ? "request-details" : undefined
+        }
+        className="min-w-0 rounded-lg border border-border p-3 text-sm">
         <summary className="cursor-pointer font-medium">
           Request details
         </summary>
@@ -815,12 +824,25 @@ function RequestCard({
 
       {request.purge_started_at === null && (
         <>
-          <RequestScreenshot requestId={request.id} canUpload={canUpload} />
-          <RequestUpdates
-            requestId={request.id}
-            canPost={request.deleted_at === null}
-            canManage={canManage}
-          />
+          <div
+            className="min-w-0"
+            data-wm-tour={
+              request.deleted_at === null ? "request-screenshot" : undefined
+            }>
+            <RequestScreenshot requestId={request.id} canUpload={canUpload} />
+          </div>
+
+          <div
+            className="min-w-0"
+            data-wm-tour={
+              request.deleted_at === null ? "request-messages" : undefined
+            }>
+            <RequestUpdates
+              requestId={request.id}
+              canPost={request.deleted_at === null}
+              canManage={canManage}
+            />
+          </div>
         </>
       )}
 
