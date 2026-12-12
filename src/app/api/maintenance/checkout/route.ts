@@ -106,7 +106,7 @@ export async function GET(request: Request) {
 
       admin
         .from("wm_stripe_enrollment_approvals")
-        .select("website_id, first_charge_on, billing_timezone")
+        .select("website_id, first_charge_on, first_charge_at, billing_timezone")
         .eq("billing_user_id", user.id)
         .eq("approved", true),
 
@@ -142,6 +142,7 @@ export async function GET(request: Request) {
             websiteId: approval.website_id,
             websiteName: names.get(approval.website_id),
             firstChargeOn: approval.first_charge_on,
+            firstChargeAt: approval.first_charge_at,
             billingTimezone: approval.billing_timezone,
           })),
       },

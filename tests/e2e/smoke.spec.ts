@@ -11,11 +11,20 @@ test("the public maintenance page links back to sign-in", async ({ page }) => {
   await expect(
     page.getByRole("link", { name: "Ask about maintenance" }),
   ).toHaveAttribute("href", /^mailto:/)
+  await expect(page.locator('form[action="/api/maintenance/checkout"]')).toHaveCount(0)
 
   await page.getByRole("link", { name: "Client sign-in" }).click()
   await expect(
     page.getByRole("heading", { name: "Sign in", exact: true }),
   ).toBeVisible()
+})
+
+test("Checkout return directs customers to verify their billing status", async ({ page }) => {
+  await page.goto("/maintenance/checkout/return")
+
+  await expect(page.getByRole("heading", { name: "Check your autopay status" })).toBeVisible()
+  await expect(page.getByText(/refresh your billing status/)).toBeVisible()
+  await expect(page.getByRole("link", { name: "Return to Website Manager" })).toHaveAttribute("href", "/")
 })
 
 test("forgot password opens and returns to sign-in", async ({ page }) => {
