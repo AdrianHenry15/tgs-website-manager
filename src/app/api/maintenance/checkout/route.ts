@@ -358,52 +358,36 @@ export async function POST(request: Request) {
       throw new Error("Checkout mode mismatch.")
     }
 
-    if (session.status === "complete") {
-      await verifyStripeCheckout(admin, stripe, session.id, mode === "live")
-
-      return reply("Enrollment completed. Refresh billing status.", 409)
-    }
-
-    if (session.status === "expired") {
-      const expiration = await admin
-        .from("wm_stripe_checkout_attempts")
-        .update({
-          stripe_session_id: session.id,
-          status: "expired",
-        })
-        .eq("id", attempt.id)
-        .neq("status", "completed")
-
-      if (expiration.error) throw new Error("Expiration save failed.")
-
-      return reply("The previous checkout expired. Start again.", 409)
-    }
-
-    if (session.status !== "open" || !session.url) {
+    if (session.status === "open" && !session.url) {
       throw new Error("Checkout URL unavailable.")
     }
 
-    const saved = await admin
-      .from("wm_stripe_checkout_attempts")
-      .update({
-        stripe_session_id: session.id,
-        status: "open",
-      })
-      .eq("id", attempt.id)
-      .in("status", ["creating", "open"])
-      .select("id")
-      .maybeSingle()
+    // Persist an issued URL before testing authorization again. A concurrent
+    // revocation can then be recovered by the sweeper even if this request fails.
+    if (session.status === "open") {
+      const saved = await admin
+        .from("wm_stripe_checkout_attempts")
+        .update({ stripe_session_id: session.id, status: "open" })
+        .eq("id", attempt.id)
+        .in("status", ["creating", "open"])
+        .select("id")
+        .maybeSingle()
 
-    if (saved.error) throw new Error("Checkout storage failed.")
-
-    if (!saved.data) {
-      return reply(
-        "Checkout status changed. Refresh billing before continuing.",
-        409,
-      )
+      if (saved.error) throw new Error("Checkout storage failed.")
     }
 
-    return Response.json({ url: session.url }, { headers })
+    const outcome = await verifyStripeCheckout(admin, stripe, session.id, mode === "live")
+    if (outcome === "open" && session.status === "open") {
+      return Response.json({ url: session.url }, { headers })
+    }
+    if (outcome === "bound") {
+      return reply("Enrollment completed. Refresh billing status.", 409)
+    }
+    if (outcome === "expired") {
+      return reply("The previous checkout expired. Start again.", 409)
+    }
+
+    return reply("Enrollment needs billing review. Contact TGS before retrying.", 409)
   } catch (error) {
     console.error("Approved maintenance checkout failed", {
       code: error instanceof Stripe.errors.StripeError ? error.code : undefined,

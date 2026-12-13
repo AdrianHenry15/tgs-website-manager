@@ -403,3 +403,75 @@ test("Stripe 23.1 Checkout serializes the card filter using an in-process HTTP c
   assert.equal(form.get("allowed_payment_method_types[0]"), "card")
   assert.equal(form.get("subscription_data[trial_end]"), String(params.subscription_data.trial_end))
 })
+
+const { expireRevokedCheckouts } = await import("../../src/lib/website-manager/expire-revoked-checkouts.ts")
+
+test("Revocation after provider creation expires the session before returning a URL", async () => {
+  fixture.afterCreate = () => { fixture.tables.wm_stripe_enrollment_approvals[0].approved = false }
+  const response = await enroll()
+  assert.equal(response.status, 409)
+  assert.equal((await response.json()).url, undefined)
+  const attempt = fixture.tables.wm_stripe_checkout_attempts[0]
+  assert.equal(attempt.status, "expired")
+  assert.deepEqual(fixture.expireCalls, [attempt.stripe_session_id])
+})
+
+test("Cleanup expires only unauthorized open sessions, even after enrollment is paused", async () => {
+  assert.equal((await enroll()).status, 200)
+  const admin = createDatabaseMock(fixture, process.env.NEXT_PUBLIC_SUPABASE_URL, "fixture-service")
+  await expireRevokedCheckouts(admin)
+  assert.equal(fixture.expireCalls.length, 0)
+  fixture.missingMembership = true
+  const flag = process.env.WM_STRIPE_CLIENT_ENROLLMENT_ENABLED
+  try {
+    process.env.WM_STRIPE_CLIENT_ENROLLMENT_ENABLED = "false"
+    await expireRevokedCheckouts(admin)
+    await expireRevokedCheckouts(admin)
+  } finally {
+    process.env.WM_STRIPE_CLIENT_ENROLLMENT_ENABLED = flag
+  }
+  assert.equal(fixture.expireCalls.length, 1)
+  assert.equal(fixture.tables.wm_stripe_checkout_attempts[0].status, "expired")
+})
+
+test("Completion winning the expiry race is tracked and blocks a replacement", async () => {
+  assert.equal((await enroll()).status, 200)
+  const session = [...fixture.sessions.values()][0]
+  fixture.tables.wm_stripe_enrollment_approvals[0].updated_at = "2026-12-24T00:00:00Z"
+  fixture.beforeExpire = () => completeCheckout(fixture)
+  const admin = createDatabaseMock(fixture, process.env.NEXT_PUBLIC_SUPABASE_URL, "fixture-service")
+  await expireRevokedCheckouts(admin)
+  assert.equal(fixture.tables.wm_stripe_website_accounts.length, 0)
+  const attempt = fixture.tables.wm_stripe_checkout_attempts[0]
+  assert.equal(attempt.reconciliation_subscription_id, session.subscription)
+  assert.equal((await event("checkout.session.completed", session)).status, 200)
+  assert.equal((await enroll()).status, 409)
+  assert.equal(fixture.sessions.size, 1)
+  const invoice = addInvoice(fixture, { id: "in_reconciliation_fixture" })
+  assert.equal((await event("invoice.paid", invoice)).status, 200)
+  assert.equal(fixture.syncedInvoices.size, 0)
+})
+
+test("Failed provider expiration keeps the open attempt for retry", async () => {
+  assert.equal((await enroll()).status, 200)
+  fixture.missingMembership = true
+  fixture.beforeExpire = () => { throw new Error("Synthetic Stripe outage") }
+  const admin = createDatabaseMock(fixture, process.env.NEXT_PUBLIC_SUPABASE_URL, "fixture-service")
+  await assert.rejects(expireRevokedCheckouts(admin))
+  assert.equal(fixture.tables.wm_stripe_checkout_attempts[0].status, "open")
+  fixture.beforeExpire = null
+  await expireRevokedCheckouts(admin)
+  assert.equal(fixture.tables.wm_stripe_checkout_attempts[0].status, "expired")
+})
+
+test("Completion is retried after a failed database write and valid replay survives revocation", async () => {
+  const { session } = await openThenComplete()
+  fixture.failFinalize = true
+  assert.equal((await event("checkout.session.completed", session)).status, 500)
+  fixture.failFinalize = false
+  assert.equal((await event("checkout.session.completed", session)).status, 200)
+  fixture.missingMembership = true
+  assert.equal((await event("checkout.session.completed", session)).status, 200)
+  assert.equal(fixture.tables.wm_stripe_website_accounts.length, 1)
+  assert.equal(fixture.tables.wm_stripe_checkout_attempts[0].reconciliation_subscription_id, undefined)
+})

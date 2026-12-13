@@ -89,7 +89,26 @@ export async function syncStripeInvoice(
     .eq("stripe_livemode", event.livemode)
     .maybeSingle()
 
-  if (accountResult.error || !accountResult.data) {
+  if (accountResult.error) throw new Error("Stripe account lookup failed.")
+
+  if (!accountResult.data) {
+    const customerId = objectId(invoice.customer)
+    if (customerId && customerId === objectId(subscription.customer)) {
+      const { data: reconciliation, error } = await admin
+        .from("wm_stripe_checkout_attempts")
+        .select("id")
+        .eq("id", attemptId)
+        .eq("website_id", subscription.metadata.website_id)
+        .eq("billing_user_id", subscription.metadata.billing_user_id)
+        .eq("stripe_livemode", event.livemode)
+        .eq("reconciliation_subscription_id", subscription.id)
+        .eq("reconciliation_customer_id", customerId)
+        .maybeSingle()
+
+      if (error) throw new Error("Stripe reconciliation lookup failed.")
+      if (reconciliation) return
+    }
+
     // Invoice events can arrive before checkout completion.
     // Returning an error lets Stripe retry after binding succeeds.
     throw new Error("Verified Stripe account is not available yet.")

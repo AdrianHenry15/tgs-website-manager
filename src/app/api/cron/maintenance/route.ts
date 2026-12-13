@@ -2,6 +2,9 @@ import { createHash, timingSafeEqual } from "node:crypto"
 import { createClient } from "@supabase/supabase-js"
 import { deliverReleaseNotifications } from "@/lib/website-manager/deliver-release-notifications"
 
+import { expireRevokedCheckouts } from "@/lib/website-manager/expire-revoked-checkouts"
+import { getStripeMode } from "@/lib/website-manager/stripe-mode"
+
 const headers = {
   "Cache-Control": "private, no-store",
 }
@@ -49,7 +52,8 @@ export async function GET(request: Request) {
     !maintenanceEnabled &&
     !recapAutoPublishEnabled &&
     !deliveryEnabled &&
-    !billingEnabled
+    !billingEnabled &&
+    !getStripeMode()
   ) {
     return Response.json(
       {
@@ -92,6 +96,14 @@ export async function GET(request: Request) {
   let maintenanceFailed = false
   let recapsFailed = false
   let billingFailed = false
+  let checkoutCleanupFailed = false
+
+  try {
+    await expireRevokedCheckouts(admin)
+  } catch {
+    checkoutCleanupFailed = true
+    console.error("Revoked Checkout cleanup failed.")
+  }
 
   if (maintenanceEnabled) {
     try {
@@ -162,6 +174,7 @@ export async function GET(request: Request) {
       maintenanceFailed,
       recapsFailed,
       billingFailed,
+      checkoutCleanupFailed,
       notifications,
       checkedAt: new Date().toISOString(),
     }
@@ -173,6 +186,7 @@ export async function GET(request: Request) {
         maintenanceFailed ||
         recapsFailed ||
         billingFailed ||
+        checkoutCleanupFailed ||
         notifications.unconfirmed > 0
           ? 500
           : 200,
@@ -191,6 +205,7 @@ export async function GET(request: Request) {
         maintenanceFailed,
         recapsFailed,
         billingFailed,
+      checkoutCleanupFailed,
       },
       { status: 500, headers },
     )

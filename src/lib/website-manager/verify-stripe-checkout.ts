@@ -19,16 +19,17 @@ export async function verifyStripeCheckout(
   stripe: Stripe,
   sessionId: string,
   livemode: boolean,
-): Promise<void> {
-  const session = await stripe.checkout.sessions.retrieve(sessionId, {
+): Promise<"open" | "expired" | "bound" | "reconciliation_required" | "ignored"> {
+  const retrieve = () => stripe.checkout.sessions.retrieve(sessionId, {
     expand: ["line_items"],
   })
 
+  let session = await retrieve()
   const attemptId = session.metadata?.checkout_attempt_id
 
   // Older anonymous checkouts cannot be safely linked automatically.
   if (session.metadata?.source !== "tgs_website_manager" || !attemptId) {
-    return
+    return "ignored"
   }
 
   const { data, error } = await admin
@@ -57,6 +58,31 @@ export async function verifyStripeCheckout(
     throw new Error("Checkout identity mismatch.")
   }
 
+  if (session.status === "open") {
+    const { data: authorization, error: authorizationError } = await admin
+      .from("wm_checkout_authorization")
+      .select("authorized, status")
+      .eq("id", attempt.id)
+      .single()
+
+    if (authorizationError || !authorization) {
+      throw new Error("Could not check Checkout authorization.")
+    }
+
+    if (authorization.authorized && ["creating", "open"].includes(authorization.status)) {
+      return "open"
+    }
+
+    // Stripe owns the session state. If completion wins the race, read and track it.
+    try {
+      session = await stripe.checkout.sessions.expire(session.id)
+    } catch (error) {
+      session = await retrieve()
+      if (session.status === "open") throw error
+    }
+    if (session.status === "complete") session = await retrieve()
+  }
+
   if (session.status === "expired") {
     const { error: expirationError } = await admin
       .from("wm_stripe_checkout_attempts")
@@ -65,13 +91,13 @@ export async function verifyStripeCheckout(
         status: "expired",
       })
       .eq("id", attempt.id)
-      .neq("status", "completed")
+      .in("status", ["creating", "open"])
 
     if (expirationError) {
       throw new Error("Could not record checkout expiration.")
     }
 
-    return
+    return "expired"
   }
 
   const subscriptionId = objectId(session.subscription)
@@ -109,8 +135,8 @@ export async function verifyStripeCheckout(
     throw new Error("Subscription identity mismatch.")
   }
 
-  const { data: boundAttemptId, error: bindingError } = await admin.rpc(
-    "wm_bind_stripe_checkout",
+  const { data: outcome, error: bindingError } = await admin.rpc(
+    "wm_finalize_stripe_checkout",
     {
       p_attempt_id: attempt.id,
       p_session_id: session.id,
@@ -120,7 +146,12 @@ export async function verifyStripeCheckout(
     },
   )
 
-  if (bindingError || boundAttemptId !== attempt.id) {
+  if (bindingError || (outcome !== "bound" && outcome !== "reconciliation_required")) {
     throw new Error("Could not bind checkout.")
   }
+  if (outcome === "reconciliation_required") {
+    console.error("Completed Checkout requires billing reconciliation", { attemptId, livemode })
+  }
+
+  return outcome
 }

@@ -57,6 +57,11 @@ export function buildFixture() {
     seenInvoiceEvents: new Set(),
     subscriptions: new Map(),
     failAfterCreate: false,
+    afterCreate: null,
+    beforeExpire: null,
+    expireCalls: [],
+    missingMembership: false,
+    failFinalize: false,
     failInvoiceSync: false,
     portalCustomers: [],
   }
@@ -66,6 +71,12 @@ export function buildFixture() {
 export function createDatabaseMock(fixture, url, key) {
   assert.equal(url, "http://127.0.0.1:54321")
   assert.ok(["fixture-public", "fixture-service"].includes(key))
+  function isAuthorized(attempt) {
+    return !fixture.missingMembership && fixture.tables.wm_stripe_enrollment_approvals.some(row =>
+      row.website_id === attempt.website_id && row.billing_user_id === attempt.billing_user_id &&
+      row.approved && row.updated_at === attempt.approval_version)
+  }
+
   return {
     auth: {
       getUser: async (token) => {
@@ -74,7 +85,10 @@ export function createDatabaseMock(fixture, url, key) {
       },
     },
     from(name) {
-      const table = fixture.tables[name]
+      const table = name === "wm_checkout_authorization"
+        ? fixture.tables.wm_stripe_checkout_attempts.map(row =>
+          ({ ...row, authorized: isAuthorized(row) }))
+        : fixture.tables[name]
       assert.ok(table, `Unexpected table: ${name}`)
       const filters = []
       let update
@@ -93,6 +107,16 @@ export function createDatabaseMock(fixture, url, key) {
           return query
         },
         order: () => query,
+        limit: () => query,
+        not: (column, operator, value) => {
+          assert.equal(operator, "is")
+          return query.neq(column, value)
+        },
+        single: async () => {
+          const rows = read()
+          assert.equal(rows.length, 1)
+          return { data: rows[0], error: null }
+        },
         update: (values) => {
           update = values
           return query
@@ -131,6 +155,9 @@ export function createDatabaseMock(fixture, url, key) {
           row.website_id === args.p_website_id &&
           row.stripe_livemode === args.p_livemode &&
           row.status !== "expired")
+        if (attempt && (!isAuthorized(attempt) || attempt.reconciliation_subscription_id)) {
+          return { error: { code: "40001" }, data: null }
+        }
         if (!attempt) {
           attempt = {
             id: args.p_id,
@@ -138,6 +165,7 @@ export function createDatabaseMock(fixture, url, key) {
             billing_user_id: args.p_user_id,
             stripe_livemode: args.p_livemode,
             stripe_price_id: args.p_price_id,
+            approval_version: args.p_approval_version,
             stripe_session_id: null,
             request_body: args.p_request_body,
             status: "creating",
@@ -148,13 +176,23 @@ export function createDatabaseMock(fixture, url, key) {
         return { data: { ...attempt }, error: null }
       }
 
-      if (name === "wm_bind_stripe_checkout") {
+      if (name === "wm_finalize_stripe_checkout") {
+        if (fixture.failFinalize) return { data: null, error: { code: "fixture-retry" } }
         const attempt = fixture.tables.wm_stripe_checkout_attempts.find(
           (row) => row.id === args.p_attempt_id,
         )
         const accounts = fixture.tables.wm_stripe_website_accounts
         assert.ok(attempt)
         const existing = accounts.find((row) => row.checkout_attempt_id === attempt.id)
+        if (attempt.reconciliation_subscription_id || (!existing && !isAuthorized(attempt))) {
+          Object.assign(attempt, {
+            status: "completed",
+            stripe_session_id: args.p_session_id,
+            reconciliation_subscription_id: args.p_subscription_id,
+            reconciliation_customer_id: args.p_customer_id,
+          })
+          return { data: "reconciliation_required", error: null }
+        }
         if (!existing) {
           accounts.push({
             website_id: attempt.website_id,
@@ -167,7 +205,7 @@ export function createDatabaseMock(fixture, url, key) {
         }
         attempt.status = "completed"
         attempt.stripe_session_id = args.p_session_id
-        return { data: attempt.id, error: null }
+        return { data: "bound", error: null }
       }
 
       assert.equal(name, "wm_sync_stripe_invoice")
@@ -201,6 +239,7 @@ export function attachStripeFixtures(stripe, fixture, key) {
         url: "https://checkout.example.invalid/session",
       })
     }
+    fixture.afterCreate?.()
     if (fixture.failAfterCreate) {
       fixture.failAfterCreate = false
       throw new Error("Synthetic transport response lost")
@@ -210,6 +249,14 @@ export function attachStripeFixtures(stripe, fixture, key) {
   stripe.checkout.sessions.retrieve = async (id) => {
     const session = [...fixture.sessions.values()].find((row) => row.id === id)
     assert.ok(session, "Unknown fixture session")
+    return session
+  }
+  stripe.checkout.sessions.expire = async (id) => {
+    fixture.expireCalls.push(id)
+    const session = await stripe.checkout.sessions.retrieve(id)
+    fixture.beforeExpire?.()
+    if (session.status !== "open") throw new Error("Session is no longer open")
+    session.status = "expired"
     return session
   }
   stripe.subscriptions.retrieve = async (id) => {
