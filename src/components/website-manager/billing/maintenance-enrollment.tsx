@@ -7,8 +7,22 @@ import { panelClass, secondaryButtonClass } from "../styles"
 type EnrollmentOption = {
   websiteId: string
   websiteName: string
-  firstChargeOn: string
+  firstChargeAt: string
   billingTimezone: string
+}
+
+function formatBillingStart(option: EnrollmentOption) {
+  if (!option.billingTimezone) return null
+
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      dateStyle: "long",
+      timeStyle: "short",
+      timeZone: option.billingTimezone,
+    }).format(Date.parse(option.firstChargeAt))
+  } catch {
+    return null
+  }
 }
 
 export function MaintenanceEnrollment() {
@@ -120,30 +134,39 @@ export function MaintenanceEnrollment() {
         </p>
       )}
 
-      {options.map((option) => (
-        <div
-          key={option.websiteId}
-          className="space-y-3 rounded-xl border border-border p-4">
-          <p className="font-medium">{option.websiteName}</p>
+      {options.map((option) => {
+        const billingStart = formatBillingStart(option)
 
-          <p className="text-sm text-muted">
-            Set up your payment method now. The first scheduled charge is{" "}
-            {new Date(`${option.firstChargeOn}T12:00:00`).toLocaleDateString()}{" "}
-            in {option.billingTimezone}. Review the recurring price in Stripe
-            before confirming.
-          </p>
+        return (
+          <div
+            key={option.websiteId}
+            className="space-y-3 rounded-xl border border-border p-4">
+            <p className="font-medium">{option.websiteName}</p>
 
-          <button
-            type="button"
-            disabled={opening !== null}
-            onClick={() => void enroll(option.websiteId)}
-            className={secondaryButtonClass}>
-            {opening === option.websiteId
-              ? "Opening Stripe…"
-              : "Set up monthly autopay"}
-          </button>
-        </div>
-      ))}
+            {billingStart ? (
+              <p className="text-sm text-muted">
+                Billing is scheduled to start on {billingStart} ({option.billingTimezone}).
+                Set up your payment method now and review the first billing date
+                and monthly price in Stripe before confirming.
+              </p>
+            ) : (
+              <p className="text-sm text-muted">
+                Contact TGS to confirm the billing start before enrolling.
+              </p>
+            )}
+
+            <button
+              type="button"
+              disabled={!billingStart || opening !== null}
+              onClick={() => void enroll(option.websiteId)}
+              className={secondaryButtonClass}>
+              {opening === option.websiteId
+                ? "Opening Stripe…"
+                : "Set up monthly autopay"}
+            </button>
+          </div>
+        )
+      })}
 
       {error && (
         <p role="alert" className="text-sm text-red-400">
