@@ -10,7 +10,7 @@ import {
   linkButtonClass,
   panelClass,
 } from "./styles"
-import { Brand, PasswordField } from "./auth-ui"
+import { AuthForm, Brand, PasswordField } from "./auth-ui"
 import Link from "next/link"
 
 const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
@@ -158,7 +158,16 @@ export function AuthScreen({ screen, recoveryReady }: AuthScreenProps) {
         </h2>
 
         {screen === "loading" ? (
-          <p className="mt-3 text-sm text-muted">Checking your session…</p>
+          <>
+            <p role="status" className="mt-3 text-sm text-muted">
+              Checking your session…
+            </p>
+            <noscript>
+              <p className="mt-3 text-sm text-muted">
+                Enable JavaScript and reload this page to sign in.
+              </p>
+            </noscript>
+          </>
         ) : recovery ? (
           passwordSaved ? (
             <div className="mt-4 grid gap-4">
@@ -174,7 +183,7 @@ export function AuthScreen({ screen, recoveryReady }: AuthScreenProps) {
               </button>
             </div>
           ) : recoveryReady ? (
-            <form onSubmit={savePassword} className="mt-4 grid gap-4">
+            <AuthForm onSubmit={savePassword} className="mt-4 grid gap-4">
               <PasswordField
                 label="New password"
                 name="password"
@@ -188,7 +197,7 @@ export function AuthScreen({ screen, recoveryReady }: AuthScreenProps) {
               <button type="submit" disabled={busy} className={buttonClass}>
                 {busy ? "Saving…" : "Save password"}
               </button>
-            </form>
+            </AuthForm>
           ) : (
             <div className="mt-4 grid gap-3">
               <p className="text-sm text-foreground">
@@ -204,7 +213,7 @@ export function AuthScreen({ screen, recoveryReady }: AuthScreenProps) {
             </div>
           )
         ) : (
-          <form key={mode} onSubmit={submitAuth} className="mt-4 grid gap-4">
+          <AuthForm key={mode} onSubmit={submitAuth} className="mt-4 grid gap-4">
             <label className={labelClass}>
               Email
               <input
@@ -263,7 +272,7 @@ export function AuthScreen({ screen, recoveryReady }: AuthScreenProps) {
               className={linkButtonClass}>
               {forgot ? "Back to sign in" : "Forgot password?"}
             </button>
-          </form>
+          </AuthForm>
         )}
 
         {error && (

@@ -1,7 +1,35 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useSyncExternalStore, type ComponentProps } from "react"
 import { inputClass, labelClass } from "./styles"
+
+const subscribe = () => () => {}
+const clientReady = () => true
+const serverReady = () => false
+
+export function AuthForm({
+  children,
+  className,
+  onSubmit,
+}: Pick<ComponentProps<"form">, "children" | "className" | "onSubmit">) {
+  const ready = useSyncExternalStore(subscribe, clientReady, serverReady)
+
+  // The Supabase handlers require JavaScript. POST also avoids URL serialization
+  // if this form ever falls back to native submission.
+  return (
+    <form method="post" onSubmit={onSubmit}>
+      <fieldset disabled={!ready} className={`min-w-0 ${className}`}>
+        {!ready && (
+          <p role="status" className="text-sm text-muted">
+            Wait for the form to load. If JavaScript is disabled, enable it and
+            reload this page.
+          </p>
+        )}
+        {children}
+      </fieldset>
+    </form>
+  )
+}
 
 export function Brand() {
   return (
@@ -49,6 +77,8 @@ export function PasswordField({
           name={name}
           type={visible ? "text" : "password"}
           autoComplete={autoComplete}
+          autoCapitalize="none"
+          spellCheck={false}
           required
           className={`${inputClass} pr-20`}
         />
@@ -57,6 +87,7 @@ export function PasswordField({
           type="button"
           aria-label={`${visible ? "Hide" : "Show"} ${label.toLowerCase()}`}
           aria-controls={name}
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => setVisible((current) => !current)}
           className="absolute inset-y-1 right-1 rounded-lg px-3 text-sm font-medium text-primary hover:bg-surface-secondary focus-visible:outline-2 focus-visible:outline-primary">
           {visible ? "Hide" : "Show"}
