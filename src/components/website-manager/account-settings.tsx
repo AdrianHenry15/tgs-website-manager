@@ -4,7 +4,7 @@ import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile"
 import { createClient } from "@supabase/supabase-js"
 import { useRef, useState, type FormEvent } from "react"
 import { supabase } from "@/lib/supabase"
-import { PasswordField } from "./auth-ui"
+import { AuthForm, PasswordField } from "./auth-ui"
 import {
   buttonClass,
   inputClass,
@@ -236,7 +236,7 @@ export function AccountSettings({ email }: { email: string }) {
         </button>
       </div>
 
-      <form key={mode} onSubmit={submit} className="space-y-4">
+      <AuthForm key={mode} onSubmit={submit} className="space-y-4">
         <fieldset disabled={busy} className="space-y-4">
           <PasswordField
             label="Current password"
@@ -322,7 +322,7 @@ export function AccountSettings({ email }: { email: string }) {
               ? "Send confirmation email"
               : "Save new password"}
         </button>
-      </form>
+      </AuthForm>
     </section>
   )
 }
