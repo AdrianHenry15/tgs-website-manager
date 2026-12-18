@@ -7,7 +7,8 @@
   ],
   "git": {
     "deploymentEnabled": {
-      "release/eck-bill-003-wm-f47d6d1": false
+      "release/eck-bill-003-wm-f47d6d1": false,
+      "fix/wm-auth-001-safe-forms-password-ux": false
     }
   }
 }
